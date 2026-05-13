@@ -1,0 +1,631 @@
+```html
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>語文大腦體操 - 形狀魔法師產生器</title>
+    
+    <!-- 引入 PDF 轉換套件 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        :root {
+            --primary-color: #8b5cf6; /* Violet 500 - 魔法主題紫色 */
+            --primary-hover: #7c3aed; /* Violet 600 */
+            --dark-color: #4c1d95;    /* Violet 900 */
+            --bg-color: #f5f3ff;      /* Violet 50 */
+            --ans-blue: #3b82f6;      /* Blue for circle */
+            --ans-red: #ef4444;       /* Red for cross */
+            --ans-green: #10b981;     /* Green for tick or triangle */
+        }
+
+        body { 
+            font-family: "PingFang TC", "Microsoft JhengHei", Arial, sans-serif; 
+            background: var(--bg-color); 
+            margin: 0; 
+            padding: 0;
+            color: #334155;
+        }
+        
+        .top-banner { background: var(--primary-color); height: 5px; width: 100%; }
+
+        /* --- 控制面板 --- */
+        .controls {
+            background: white; 
+            padding: 20px; 
+            border-radius: 0 0 16px 16px; 
+            box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+            max-width: 950px; 
+            margin: 0 auto 20px auto; 
+        }
+        
+        .controls h2 { margin: 0 0 12px 0; color: var(--dark-color); font-size: 1.5rem; display: flex; align-items: center; gap: 8px;}
+
+        .designer-info {
+            background: #ede9fe; padding: 12px 16px; border-radius: 8px; font-size: 0.95rem;
+            color: #5b21b6; margin-bottom: 20px; border-left: 4px solid var(--primary-color);
+            line-height: 1.6;
+        }
+
+        .control-grid { display: grid; gap: 15px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+        .control-group { display: flex; flex-direction: column; }
+        label { font-weight: bold; margin-bottom: 6px; color: #475569; font-size: 0.9rem; }
+        input, select { padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px; }
+        input:focus, select:focus { outline: none; border-color: var(--primary-color); box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.2); }
+
+        .btn-group { grid-column: 1 / -1; display: flex; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+        button { flex: 1; min-width: 140px; padding: 14px; border: none; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; color: white; transition: all 0.2s; }
+        button:hover { filter: brightness(1.1); transform: translateY(-1px); }
+        .gen-btn { background: var(--primary-color); }
+        .print-btn { background: #475569; }
+        .pdf-btn { background: #ea580c; }
+
+        /* 訊息提示框 */
+        #msgBox {
+            display: none; padding: 12px; border-radius: 8px; margin-bottom: 15px;
+            text-align: center; font-weight: bold; font-size: 15px;
+        }
+
+        /* --- 響應式 A4 預覽區 --- */
+        .preview-area { width: 100%; overflow-x: hidden; display: flex; flex-direction: column; align-items: center; padding-bottom: 40px; }
+        .sheet-scaler { transform-origin: top center; margin-bottom: 20px; }
+
+        .sheet {
+            background: white; 
+            width: 210mm; 
+            height: 297mm; 
+            padding: 15mm 20mm; 
+            box-sizing: border-box; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1); 
+            display: flex; 
+            flex-direction: column; 
+            position: relative;
+        }
+
+        .sheet-header { border-bottom: 3px double var(--primary-color); padding-bottom: 8px; margin-bottom: 12px; }
+        .sheet-title { text-align: center; font-size: 24pt; font-weight: 900; color: #0f172a; margin-bottom: 12px; letter-spacing: 2px; }
+        .sheet-info { display: flex; justify-content: space-between; font-size: 13pt; font-weight: bold; color: #334155; }
+
+        .instruction {
+            background: #f8fafc; border: 2px solid #e2e8f0; padding: 12px 15px; border-radius: 10px;
+            color: #334155; font-size: 12pt; margin-bottom: 15px;
+            display: flex; align-items: center; line-height: 1.6;
+        }
+        .instruction-title { font-size: 14pt; font-weight: bold; color: var(--dark-color); margin-bottom: 4px; }
+        .task-list { margin-left: 5px; }
+        .task-list span { display: inline-block; margin-right: 15px; }
+
+        /* --- 主要題目區 --- */
+        .worksheet-body {
+            flex-grow: 1; 
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        /* 網格系統 */
+        .shape-grid {
+            display: grid;
+            width: 100%;
+            flex-grow: 1;
+            align-items: center;
+            justify-items: center;
+        }
+        .grid-easy { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); gap: 15px; padding: 10px; }
+        .grid-medium { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(5, 1fr); gap: 12px; padding: 5px; }
+        .grid-hard { grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(6, 1fr); gap: 8px; padding: 0px; }
+
+        /* 形狀/物品卡片 */
+        .shape-item {
+            background: #ffffff;
+            border: 2px dashed #cbd5e1;
+            border-radius: 12px;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            height: 100%;
+            box-sizing: border-box;
+            box-shadow: 2px 2px 6px rgba(0,0,0,0.03);
+            background-color: #fafaf9;
+        }
+        .shape-emoji { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; text-align: center; line-height: 1.1; }
+        .shape-name { font-weight: bold; text-align: center; color: #334155; margin-top: 4px; }
+
+        /* 根據難度調整大小 */
+        .grid-easy .shape-emoji { font-size: 4rem; }
+        .grid-easy .shape-name { font-size: 1.4rem; }
+        .grid-easy .shape-item { padding: 10px; max-width: 140px; max-height: 140px; }
+
+        .grid-medium .shape-emoji { font-size: 3rem; }
+        .grid-medium .shape-name { font-size: 1.1rem; }
+        .grid-medium .shape-item { padding: 8px; max-width: 120px; max-height: 120px; }
+
+        .grid-hard .shape-emoji { font-size: 2.1rem; }
+        .grid-hard .shape-name { font-size: 0.95rem; }
+        .grid-hard .shape-item { padding: 4px; max-width: 95px; max-height: 95px; }
+
+        /* --- 解答標記 --- */
+        .ans-circle {
+            position: absolute;
+            width: 110%; height: 110%;
+            border: 6px solid var(--ans-blue);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 10;
+            opacity: 0.85;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            box-sizing: border-box;
+        }
+        
+        .ans-square {
+             position: absolute;
+            width: 110%; height: 110%;
+            border: 6px solid var(--ans-green);
+            pointer-events: none;
+            z-index: 10;
+            opacity: 0.85;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            box-sizing: border-box;
+        }
+
+        .ans-triangle {
+            position: absolute;
+            width: 120%; height: 120%;
+            pointer-events: none;
+            z-index: 10;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            box-sizing: border-box;
+        }
+        
+        /* 使用 clip-path 繪製空心三角形解答框 */
+        .ans-triangle::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: var(--ans-red);
+            clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+            opacity: 0.85;
+        }
+        .ans-triangle::after {
+            content: '';
+            position: absolute;
+            top: 6px; left: 8px; right: 8px; bottom: 4px;
+            background-color: #fafaf9; /* 遮蓋掉中間變成空心 */
+            clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+        }
+
+        /* --- 底部計算區 --- */
+        .count-task {
+            background: #e0e7ff;
+            border: 2px solid #818cf8;
+            border-radius: 12px;
+            padding: 12px 15px;
+            font-size: 13pt;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 25px;
+            margin-top: 15px;
+            color: #3730a3;
+        }
+        .count-task .blank {
+            display: inline-block;
+            width: 40px;
+            border-bottom: 2px solid #334155;
+            text-align: center;
+            color: #ef4444; /* 紅色解答字 */
+        }
+
+        .sheet-footer { 
+            display: flex; justify-content: space-between; font-size: 10pt; color: #64748b; 
+            margin-top: 15px; padding-top: 10px; border-top: 1px solid #e2e8f0;
+        }
+
+        #hidden-capture { position: fixed; left: -5000px; width: 210mm; }
+
+        @media print {
+            .no-print { display: none; }
+            body { background: white; margin: 0; padding: 0;}
+            .sheet-scaler { transform: none !important; height: auto !important; margin: 0; }
+            .sheet { box-shadow: none; page-break-after: always; padding: 10mm 15mm; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="top-banner no-print"></div>
+
+<div class="controls no-print">
+    <h2>🪄 語文大腦體操 - 形狀魔法師產生器</h2>
+    <div style="font-weight: bold; margin-bottom: 12px; font-size: 1.1rem;">
+        <a href="https://www.facebook.com/profile.php?id=100063748491881" target="_blank" style="color: var(--primary-color); text-decoration: none;">設計者：鍾孟修 職能治療師</a>
+    </div>
+    <div class="designer-info">
+        <b>認知訓練升級：</b>結合「基礎幾何形狀辨識」與「日常物品形狀聯想」。<br>
+        <b>訓練目標：</b>從不同物品中辨識出隱含的形狀特徵（圓形、方形、三角形），並使用對應的形狀符號進行標記，有效訓練<b>視覺區辨、形狀恆常性與圖形與背景知覺</b>！
+    </div>
+
+    <div id="msgBox"></div>
+
+    <div class="control-grid">
+        <div class="control-group">
+            <label>📝 測驗卷標題</label>
+            <input type="text" id="titleInput" value="形狀魔法師：尋找生活中的圖形">
+        </div>
+        <div class="control-group">
+            <label>⭐ 題目難易度 (數量)</label>
+            <select id="diffLevel">
+                <option value="easy">初階 (12個物品，字體極大，適合長輩)</option>
+                <option value="medium" selected>中階 (20個物品，適中版面)</option>
+                <option value="hard">高階 (30個物品，挑戰眼力與專注)</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>📄 產生總頁數 (皆不重複)</label>
+            <input type="number" id="pageCount" value="2" min="1" max="15">
+        </div>
+        <div class="control-group">
+            <label>👁️ 答案顯示</label>
+            <select id="showAns">
+                <option value="yes_after" selected>附帶產生解答頁 (接在每頁題目後)</option>
+                <option value="yes_end">附帶產生解答頁 (統一在所有題目後)</option>
+                <option value="no">僅產生測驗題目</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="btn-group">
+        <button class="gen-btn" onclick="generateSheets()">✨ 產生測驗卷</button>
+        <button class="print-btn" onclick="window.print()">🖨️ 直接列印</button>
+        <button class="pdf-btn" id="pdfBtn" onclick="downloadPDF()">📱 下載 PDF</button>
+    </div>
+</div>
+
+<div class="preview-area" id="output"></div>
+<div id="hidden-capture"></div>
+
+<script>
+    // 內建形狀物品資料庫 (C=Circle圓形, S=Square/Rectangle方形, T=Triangle三角形)
+    const shapeDB = [
+        // Circle / 圓形
+        { id: 1, name: "時鐘", emoji: "🕗", shape: "C" },
+        { id: 2, name: "甜甜圈", emoji: "🍩", shape: "C" },
+        { id: 3, name: "硬幣", emoji: "🪙", shape: "C" },
+        { id: 4, name: "籃球", emoji: "🏀", shape: "C" },
+        { id: 5, name: "披薩(整塊)", emoji: "🍕", shape: "C" }, // 雖然切片是三角形，但整塊通常視為圓形，為避免混淆這裡先不放披薩，改放別的
+        { id: 6, name: "地球儀", emoji: "🌍", shape: "C" },
+        { id: 7, name: "鈕扣", emoji: "🔘", shape: "C" },
+        { id: 8, name: "光碟片", emoji: "💿", shape: "C" },
+        { id: 9, name: "向日葵", emoji: "🌻", shape: "C" },
+        { id: 10, name: "方向盤", emoji: " steering wheel", shape: "C", emoji: "🛞" }, // 用輪胎代替
+        { id: 11, name: "棒球", emoji: "⚾", shape: "C" },
+        { id: 12, name: "西瓜", emoji: "🍉", shape: "C" }, // 整顆西瓜偏圓
+        { id: 13, name: "笑臉", emoji: "🙂", shape: "C" },
+        { id: 14, name: "月亮(滿月)", emoji: "🌕", shape: "C" },
+        
+        // Square/Rectangle / 方形(正方或長方)
+        { id: 15, name: "電視", emoji: "📺", shape: "S" },
+        { id: 16, name: "書本", emoji: "📘", shape: "S" },
+        { id: 17, name: "手機", emoji: "📱", shape: "S" },
+        { id: 18, name: "門", emoji: "🚪", shape: "S" },
+        { id: 19, name: "窗戶", emoji: "🪟", shape: "S" },
+        { id: 20, name: "信封", emoji: "✉️", shape: "S" },
+        { id: 21, name: "筆記本電腦", emoji: "💻", shape: "S" },
+        { id: 22, name: "巧克力磚", emoji: "🍫", shape: "S" },
+        { id: 23, name: "行李箱", emoji: "🧳", shape: "S" },
+        { id: 24, name: "相框", emoji: "🖼️", shape: "S" },
+        { id: 25, name: "公事包", emoji: "💼", shape: "S" },
+        { id: 26, name: "磚塊", emoji: "🧱", shape: "S" },
+        { id: 27, name: "包裹", emoji: "📦", shape: "S" },
+        { id: 28, name: "鈔票", emoji: "💵", shape: "S" },
+
+        // Triangle / 三角形
+        { id: 29, name: "御飯糰", emoji: "🍙", shape: "T" },
+        { id: 30, name: "帳篷", emoji: "⛺", shape: "T" },
+        { id: 31, name: "三角鐵", emoji: "🎵", shape: "T" }, // Emoji沒有單獨的三角鐵，用其他代替或不使用
+        { id: 32, name: "披薩切片", emoji: "🍕", shape: "T" },
+        { id: 33, name: "警告標誌", emoji: "⚠️", shape: "T" },
+        { id: 34, name: "西瓜切片", emoji: "🍉", shape: "T" }, // Emoji西瓜是切片狀
+        { id: 35, name: "山", emoji: "⛰️", shape: "T" },
+        { id: 36, name: "三角尺", emoji: "📐", shape: "T" },
+        { id: 37, name: "聖誕樹", emoji: "🎄", shape: "T" },
+        { id: 38, name: "圓錐交通標", emoji: "🗼", shape: "T" }, // 找不到很好的圓錐 emoji，勉強用塔代替
+        { id: 39, name: "金字塔", emoji: "🏜️", shape: "T" }, // 勉強用沙漠代替，可以考慮文字說明
+        { id: 40, name: "帆船的帆", emoji: "⛵", shape: "T" }
+    ];
+
+    // 清理一下 DB，確保 emoji 呈現的形狀符合預期
+    const refinedShapeDB = [
+        // Circle
+        { id: 1, name: "時鐘", emoji: "🕗", shape: "C" },
+        { id: 2, name: "甜甜圈", emoji: "🍩", shape: "C" },
+        { id: 3, name: "硬幣", emoji: "🪙", shape: "C" },
+        { id: 4, name: "籃球", emoji: "🏀", shape: "C" },
+        { id: 5, name: "地球儀", emoji: "🌍", shape: "C" },
+        { id: 6, name: "光碟片", emoji: "💿", shape: "C" },
+        { id: 7, name: "棒球", emoji: "⚾", shape: "C" },
+        { id: 8, name: "滿月", emoji: "🌕", shape: "C" },
+        { id: 9, name: "笑臉", emoji: "🙂", shape: "C" },
+        { id: 10, name: "車輪", emoji: "🛞", shape: "C" },
+        { id: 11, name: "標靶", emoji: "🎯", shape: "C" },
+        { id: 12, name: "毛線球", emoji: "🧶", shape: "C" },
+
+        // Square/Rectangle
+        { id: 13, name: "電視", emoji: "📺", shape: "S" },
+        { id: 14, name: "書本", emoji: "📘", shape: "S" },
+        { id: 15, name: "手機", emoji: "📱", shape: "S" },
+        { id: 16, name: "門", emoji: "🚪", shape: "S" },
+        { id: 17, name: "信封", emoji: "✉️", shape: "S" },
+        { id: 18, name: "巧克力磚", emoji: "🍫", shape: "S" },
+        { id: 19, name: "包裹", emoji: "📦", shape: "S" },
+        { id: 20, name: "鈔票", emoji: "💵", shape: "S" },
+        { id: 21, name: "磚塊", emoji: "🧱", shape: "S" },
+        { id: 22, name: "行李箱", emoji: "🧳", shape: "S" },
+        { id: 23, name: "電腦", emoji: "💻", shape: "S" },
+        { id: 24, name: "卡片", emoji: "💳", shape: "S" },
+
+        // Triangle
+        { id: 25, name: "御飯糰", emoji: "🍙", shape: "T" },
+        { id: 26, name: "帳篷", emoji: "⛺", shape: "T" },
+        { id: 27, name: "披薩切片", emoji: "🍕", shape: "T" },
+        { id: 28, name: "警告標誌", emoji: "⚠️", shape: "T" },
+        { id: 29, name: "西瓜切片", emoji: "🍉", shape: "T" },
+        { id: 30, name: "山峰", emoji: "⛰️", shape: "T" },
+        { id: 31, name: "三角尺", emoji: "📐", shape: "T" },
+        { id: 32, name: "聖誕樹", emoji: "🎄", shape: "T" },
+        { id: 33, name: "帆船", emoji: "⛵", shape: "T" },
+        { id: 34, name: "富士山", emoji: "🗻", shape: "T" }
+    ];
+
+    // 顯示提示訊息
+    function showMessage(text, type = 'error') {
+        const msgBox = document.getElementById('msgBox');
+        msgBox.innerText = text;
+        msgBox.style.display = 'block';
+        msgBox.style.backgroundColor = type === 'error' ? '#fee2e2' : '#ecfdf5';
+        msgBox.style.color = type === 'error' ? '#b91c1c' : '#065f46';
+        setTimeout(() => msgBox.style.display = 'none', 3000);
+    }
+
+    // 陣列洗牌函數
+    function shuffleArray(array) {
+        let newArr = [...array];
+        for (let i = newArr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+        }
+        return newArr;
+    }
+
+    // 產生微小的隨機旋轉與偏移
+    function getRandomTransform() {
+        const rot = Math.random() * 12 - 6; 
+        const tx = Math.random() * 8 - 4;   
+        const ty = Math.random() * 8 - 4;
+        return `transform: rotate(${rot}deg) translate(${tx}px, ${ty}px);`;
+    }
+
+    // 選擇題目項目 (確保三種形狀都有一定數量)
+    function selectShapes(count) {
+        let circles = refinedShapeDB.filter(f => f.shape === 'C');
+        let squares = refinedShapeDB.filter(f => f.shape === 'S');
+        let triangles = refinedShapeDB.filter(f => f.shape === 'T');
+        
+        let selected = [];
+        let numGuaranteed = count >= 20 ? 3 : 2; 
+        
+        let c_shuffled = shuffleArray(circles);
+        let s_shuffled = shuffleArray(squares);
+        let t_shuffled = shuffleArray(triangles);
+        
+        for(let i=0; i<numGuaranteed; i++) {
+            if(c_shuffled[i]) selected.push(c_shuffled[i]);
+            if(s_shuffled[i]) selected.push(s_shuffled[i]);
+            if(t_shuffled[i]) selected.push(t_shuffled[i]);
+        }
+        
+        let selectedIds = selected.map(s => s.id);
+        let remainingDB = refinedShapeDB.filter(f => !selectedIds.includes(f.id));
+        remainingDB = shuffleArray(remainingDB);
+        
+        for(let i=0; i < count - selected.length; i++) {
+            selected.push(remainingDB[i]);
+        }
+        
+        return shuffleArray(selected).map(item => ({...item, transformStyle: getRandomTransform()}));
+    }
+
+    // 主要產生流程
+    function generateSheets() {
+        const title = document.getElementById('titleInput').value || "形狀魔法師：尋找生活中的圖形";
+        const diffLevel = document.getElementById('diffLevel').value;
+        const pages = Math.max(1, parseInt(document.getElementById('pageCount').value) || 1);
+        const showAns = document.getElementById('showAns').value;
+        const output = document.getElementById('output');
+        
+        let slotCount = 12;
+        if (diffLevel === 'medium') slotCount = 20;
+        if (diffLevel === 'hard') slotCount = 30;
+
+        output.innerHTML = '<div style="padding: 20px; font-weight: bold; color: var(--primary-color); font-size: 18px;">施展魔法排版中，請稍候...</div>';
+
+        setTimeout(() => {
+            output.innerHTML = '';
+            let allPagesData = [];
+            
+            for (let p = 1; p <= pages; p++) {
+                let items = selectShapes(slotCount);
+                allPagesData.push({ items, pageNum: p });
+                
+                if (showAns === 'yes_after') {
+                    output.appendChild(renderPage(title, items, diffLevel, p, false));
+                    output.appendChild(renderPage(title + " (解答)", items, diffLevel, p, true));
+                } else {
+                    output.appendChild(renderPage(title, items, diffLevel, p, false));
+                }
+            }
+
+            if (showAns === 'yes_end') {
+                allPagesData.forEach(data => {
+                    output.appendChild(renderPage(title + " (解答)", data.items, diffLevel, data.pageNum, true));
+                });
+            }
+            
+            updateScale();
+            showMessage(`✨ 成功產生 ${pages} 頁測驗卷！`, "success");
+
+        }, 50);
+    }
+
+    // 渲染單頁 DOM
+    function renderPage(title, items, diffLevel, pageNum, isAns) {
+        const scaler = document.createElement('div');
+        scaler.className = 'sheet-scaler';
+        const sheet = document.createElement('div');
+        sheet.className = 'sheet';
+
+        const gridClass = `grid-${diffLevel}`;
+        
+        const circleCount = items.filter(i => i.shape === 'C').length;
+        const squareCount = items.filter(i => i.shape === 'S').length;
+        const triangleCount = items.filter(i => i.shape === 'T').length;
+
+        const renderItem = (item) => {
+            let marker = '';
+            if (isAns) {
+                if (item.shape === 'C') marker = `<div class="ans-circle"></div>`;
+                if (item.shape === 'S') marker = `<div class="ans-square"></div>`;
+                if (item.shape === 'T') marker = `<div class="ans-triangle"></div>`;
+            }
+            
+            return `
+                <div class="shape-item" style="${item.transformStyle}">
+                    <div class="shape-emoji">${item.emoji}</div>
+                    <div class="shape-name">${item.name}</div>
+                    ${marker}
+                </div>
+            `;
+        };
+
+        sheet.innerHTML = `
+            <div class="sheet-header">
+                <div class="sheet-title">${title}</div>
+                <div class="sheet-info">
+                    <span>姓名：__________</span>
+                    <span>日期：___月___日</span>
+                    <span>得分：____ / 100</span>
+                </div>
+            </div>
+
+            <div class="instruction">
+                <div style="flex: 1; text-align: left;">
+                    <div class="instruction-title">🪄 魔法師的形狀分類任務：</div>
+                    <div class="task-list">
+                        <span>⭕ <b>圓形 (Circle)</b> 物品：請在外面畫上<b>圓形 (Ｏ)</b>。</span><br>
+                        <span>🟩 <b>方形 (Square)</b> 物品：請在外面畫上<b>方形 (◻)</b>。</span><br>
+                        <span>🔺 <b>三角形 (Triangle)</b> 物品：請在外面畫上<b>三角形 (△)</b>。</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="worksheet-body">
+                <div class="shape-grid ${gridClass}">
+                    ${items.map(item => renderItem(item)).join('')}
+                </div>
+                
+                <div class="count-task">
+                    <span>🔍 找一找並寫下數量：</span>
+                    <span>⭕ 圓形有 <span class="blank">${isAns ? circleCount : ''}</span> 個</span>
+                    <span>🟩 方形有 <span class="blank">${isAns ? squareCount : ''}</span> 個</span>
+                    <span>🔺 三角形有 <span class="blank">${isAns ? triangleCount : ''}</span> 個</span>
+                </div>
+            </div>
+
+            <div class="sheet-footer">
+                <span>${isAns ? '解答卷' : '測驗卷'} - 第 ${pageNum} 頁</span>
+                <span><a href="https://www.facebook.com/profile.php?id=100063748491881" target="_blank" style="color: #64748b; text-decoration: none;">設計者：鍾孟修 職能治療師</a></span>
+            </div>
+        `;
+        scaler.appendChild(sheet);
+        return scaler;
+    }
+
+    // 處理視窗縮放，確保 A4 頁面預覽
+    function updateScale() {
+        const previewArea = document.querySelector('.preview-area');
+        if (!previewArea) return;
+        
+        const containerWidth = previewArea.clientWidth - 40;
+        const scalers = document.querySelectorAll('.sheet-scaler');
+        if (scalers.length === 0) return;
+        
+        const sheetWidth = 210 * 3.7795; 
+        let scale = containerWidth / sheetWidth;
+        if (scale > 1) scale = 1; 
+        
+        scalers.forEach(s => {
+            s.style.transform = `scale(${scale})`;
+            s.style.height = (297 * 3.7795 * scale) + "px";
+        });
+    }
+
+    // 將頁面轉換為 PDF 檔案並下載
+    async function downloadPDF() {
+        const { jsPDF } = window.jspdf;
+        const btn = document.getElementById('pdfBtn');
+        const sheets = document.querySelectorAll('.sheet');
+        const hidden = document.getElementById('hidden-capture');
+        
+        if (sheets.length === 0) {
+            showMessage("請先點擊「產生測驗卷」再下載 PDF", "error");
+            return;
+        }
+        
+        btn.disabled = true;
+        btn.innerText = "⏳ 準備轉換 PDF...";
+
+        try {
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            for (let i = 0; i < sheets.length; i++) {
+                btn.innerText = `⏳ 正在轉換第 ${i+1}/${sheets.length} 頁...`;
+                
+                const clone = sheets[i].cloneNode(true);
+                clone.style.transform = "none";
+                hidden.appendChild(clone);
+                
+                // 設定高解析度轉換，確保 Emoji 與 CSS 繪圖清晰
+                const canvas = await html2canvas(clone, { scale: 1.5, useCORS: true }); 
+                hidden.removeChild(clone);
+                
+                const imgData = canvas.toDataURL('image/jpeg', 0.85);
+                if (i > 0) pdf.addPage();
+                pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+            }
+            pdf.save('大腦體操_形狀魔法師.pdf');
+            showMessage("✅ PDF 下載完成！", "success");
+        } catch (e) {
+            console.error(e);
+            showMessage("轉換 PDF 時發生錯誤。如果頁數過多，建議分次產生，或直接使用「直接列印」。", "error");
+        } finally {
+            btn.disabled = false;
+            btn.innerText = "📱 下載 PDF";
+        }
+    }
+
+    window.addEventListener('resize', updateScale);
+    window.onload = generateSheets;
+</script>
+
+</body>
+</html>
+
+```
